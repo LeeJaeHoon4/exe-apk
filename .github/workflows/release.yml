@@ -42,20 +42,73 @@ jobs:
 
   android:
     runs-on: ubuntu-latest
-    defaults:
-      run: { working-directory: mobile }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
-        with: { node-version: 24, cache: npm, cache-dependency-path: mobile/package-lock.json }
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
       - run: npm ci
+      - run: npm ci
+        working-directory: mobile
       - run: npm test
-      - run: npm run sync
-      - run: ./gradlew assembleDebug --no-daemon
-        working-directory: mobile/android
-      - run: cp android/app/build/outputs/apk/debug/app-debug.apk "WorkNotes-$(node -p "require('./package.json').version").apk"
+        working-directory: mobile
+      - name: 서명 준비
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SECRET_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          file="$RUNNER_TEMP/worknotes.p12"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$file"
+            password="$SECRET_PASSWORD"
+          else
+            echo "::warning::고정 서명 키가 없어 임시 키로 서명합니다. 폰에서 업데이트하려면 기존 앱을 지워야 합니다."
+            password="$(openssl rand -hex 16)"
+            echo "::add-mask::$password"
+            keytool -genkeypair -storetype PKCS12 -keystore "$file" -storepass "$password" \
+              -alias worknotes -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=WorkNotes"
+          fi
+          echo "KEYSTORE_FILE=$file" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASSWORD=$password" >> "$GITHUB_ENV"
+      - name: 시험용 apk 빌드
+        working-directory: mobile
+        run: |
+          npm run sync
+          config=android/app/src/main/assets/capacitor.config.json
+          jq '.android.webContentsDebuggingEnabled = true' "$config" > "$RUNNER_TEMP/config.json"
+          mv "$RUNNER_TEMP/config.json" "$config"
+          (cd android && ./gradlew assembleRelease --no-daemon)
+          cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/test.apk"
+      - name: 에뮬레이터 가속 켜기
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: 에뮬레이터에서 PC와 동기화 확인
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SHOTS: ${{ runner.temp }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: adb install "$RUNNER_TEMP/test.apk" && timeout 600 xvfb-run -a node test/sync.mjs android
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: screenshots, path: '${{ runner.temp }}/*.png', if-no-files-found: ignore }
+      - name: 배포용 apk 빌드
+        working-directory: mobile
+        run: |
+          npm run sync
+          (cd android && ./gradlew assembleRelease --no-daemon)
+          cp android/app/build/outputs/apk/release/app-release.apk "WorkNotes-$(jq -r .version package.json).apk"
       - uses: actions/upload-artifact@v5
         with: { name: android, path: mobile/WorkNotes-*.apk, if-no-files-found: error }
 
@@ -69,7 +122,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
-        with: { path: files, merge-multiple: true }
+        with: { path: files, pattern: '{windows,android}', merge-multiple: true }
       - name: Releases에 올리기
         run: |
           tag="v$(jq -r .version package.json)"

@@ -3,19 +3,59 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>업무 메모 - 상태 점검</title>
+    <title>업무 메모</title>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <main>
-      <h1>상태 점검</h1>
-      <ul aria-live="polite">
-        <li id="app"><span class="mark"></span><div><strong>폰 앱 실행</strong><p></p></div></li>
-        <li id="pc"><span class="mark"></span><div><strong>PC 연결</strong><p></p></div></li>
-      </ul>
-      <div id="camera" hidden><video id="video" muted playsinline></video></div>
-      <button id="scan">QR 찍기</button>
-    </main>
-    <script src="app.js"></script>
+    <section id="unlock" hidden>
+      <form class="card" id="unlock-form">
+        <h1 id="unlock-title"></h1>
+        <p class="muted" id="unlock-help" hidden>PC에서 만든 마스터 비밀번호를 입력하면 열려요.</p>
+        <label>마스터 비밀번호<input type="password" id="password" autocomplete="off" required /></label>
+        <p class="fail" id="unlock-error" role="alert"></p>
+        <button class="primary" id="unlock-submit">열기</button>
+        <button type="button" class="link" id="unlock-import"></button>
+      </form>
+    </section>
+
+    <section id="list" hidden>
+      <div class="top">
+        <h1>업무 메모</h1>
+        <input type="search" id="search" placeholder="검색" aria-label="메모 검색" enterkeyhint="search" />
+      </div>
+      <nav id="items" aria-label="메모 목록"></nav>
+      <div class="bottom">
+        <p class="muted small" id="received"></p>
+        <button id="open-import">메모 가져오기</button>
+      </div>
+    </section>
+
+    <section id="note" hidden>
+      <button class="back" id="note-back">‹ 목록</button>
+      <h1 id="note-title"></h1>
+      <p class="muted small" id="note-meta"></p>
+      <div id="note-body"></div>
+      <div class="bottom"><button class="primary" id="copy">복사</button></div>
+    </section>
+
+    <section id="import" hidden>
+      <button class="back" id="import-back">‹ 뒤로</button>
+      <h1>메모 가져오기</h1>
+      <p class="muted">PC 앱에서 폰으로 보내기를 누르고 QR을 찍으세요.</p>
+      <div id="camera"><video id="video" muted playsinline></video></div>
+      <p id="import-status" role="status"></p>
+      <button class="primary" id="rescan" hidden>QR 다시 찍기</button>
+      <button id="pick">파일에서 가져오기</button>
+      <input type="file" id="file" hidden />
+    </section>
+
+    <dialog id="dialog">
+      <form method="dialog">
+        <p id="dialog-message"></p>
+        <div class="actions"><button value="no">취소</button><button value="yes" class="primary" id="dialog-yes"></button></div>
+      </form>
+    </dialog>
+    <p id="toast" role="status"></p>
+    <script type="module" src="app.js"></script>
   </body>
 </html>

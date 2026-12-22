@@ -1,6 +1,8 @@
 const { app, BrowserWindow, clipboard, dialog, ipcMain, powerMonitor, shell } = require('electron')
+const fs = require('node:fs/promises')
 const path = require('node:path')
 const { Health } = require('./health.cjs')
+const { Share } = require('./share.cjs')
 const { Vault, VaultError } = require('./vault.cjs')
 
 let win
@@ -54,6 +56,7 @@ function start() {
   const dir = app.getPath('userData')
   const vault = new Vault(path.join(dir, 'vault'))
   const health = new Health({ dir, version: app.getVersion(), onPhone: (phone) => send('phone-connected', phone) })
+  const share = new Share({ onStatus: (state) => send('share-status', state) })
 
   handle('status', () => vault.status())
   handle('create', (password) => vault.create(password))
@@ -62,7 +65,7 @@ function start() {
     if (draft) await vault.saveDraft(draft)
     await vault.queue
     vault.lock()
-    await health.stop()
+    await Promise.all([health.stop(), share.stop()])
   })
   handle('save-note', (note) => vault.saveNote(note))
   handle('delete-note', (id) => vault.deleteNote(id))
@@ -71,6 +74,19 @@ function start() {
   handle('open-backups', async () => {
     const error = await shell.openPath(vault.backupDir)
     if (error) throw new Error(error)
+  })
+  handle('share-start', async () => share.start(await vault.export()))
+  handle('share-stop', () => share.stop())
+  handle('share-file', async () => {
+    const file = await vault.export()
+    const { canceled, filePath } = await dialog.showSaveDialog(win, {
+      title: '파일로 내보내기',
+      defaultPath: path.join(app.getPath('downloads'), 'worknotes.wnotes'),
+      filters: [{ name: '업무 메모 파일', extensions: ['wnotes'] }],
+    })
+    if (canceled) return false
+    await fs.writeFile(filePath, file)
+    return true
   })
   handle('health-check', () => health.check())
   handle('health-stop', () => health.stop())

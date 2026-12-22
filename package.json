@@ -2,7 +2,7 @@
   "name": "work-notes",
   "productName": "WorkNotes",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "PC에서 정리하고 폰에서 보는 업무 메모 앱",
   "author": "LeeJaeHoon4",
   "main": "electron/main.cjs",
@@ -10,7 +10,8 @@
     "start": "electron .",
     "test": "node --test test/*.test.cjs test/*.test.mjs",
     "dist": "electron-builder --win portable --x64 --publish never",
-    "test:e2e": "node test/e2e.mjs"
+    "test:e2e": "node test/e2e.mjs",
+    "test:sync": "node test/sync.mjs"
   },
   "build": {
     "appId": "com.leejaehoon4.worknotes",

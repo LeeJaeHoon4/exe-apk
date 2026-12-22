@@ -114,7 +114,7 @@ class Vault {
     if ((await this.status()) !== 'new') throw new VaultError('EXISTS', '이미 메모 파일이 있어요')
     const salt = crypto.randomBytes(16)
     const key = await deriveKey(password, salt)
-    const data = { notes: [], draft: null }
+    const data = { notes: [], draft: null, savedAt: new Date().toISOString() }
     await this.write(encrypt(key, salt, data))
     this.session = { key, salt, data }
     return structuredClone(data)
@@ -140,12 +140,22 @@ class Vault {
       if (!session) throw new VaultError('LOCKED', '잠겨 있어요')
       const next = structuredClone(session.data)
       const result = change(next)
+      next.savedAt = new Date().toISOString()
       await this.write(encrypt(session.key, session.salt, next))
       session.data = next
       return result
     })
     this.queue = run.catch(() => {})
     return run
+  }
+
+  // 폰으로 보낼 암호화 파일. 작성 중이던 내용은 빼고, 같은 비밀번호로 열린다.
+  async export() {
+    await this.queue
+    if (!this.session) throw new VaultError('LOCKED', '잠겨 있어요')
+    const { key, salt, data } = this.session
+    const savedAt = data.savedAt ?? new Date().toISOString()
+    return encrypt(key, salt, { notes: data.notes, savedAt })
   }
 
   saveNote(input) {

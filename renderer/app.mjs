@@ -1,10 +1,11 @@
 import { runHealthCheck } from './health.mjs'
+import { runShare } from './share.mjs'
 import { searchNotes, splitMatches } from './search.mjs'
 
 const api = window.api
 const $ = (id) => document.getElementById(id)
 const SCREENS = ['setup', 'unlock', 'broken', 'main']
-const PANES = ['empty', 'viewer', 'editor', 'health']
+const PANES = ['empty', 'viewer', 'editor', 'health', 'share']
 const IDLE_MS = 5 * 60 * 1000
 
 let notes = []
@@ -25,6 +26,7 @@ function showScreen(name) {
 
 function showPane(name) {
   if (pane === 'health' && name !== 'health') api.healthStop()
+  if (pane === 'share' && name !== 'share') api.shareStop()
   pane = name
   for (const id of PANES) $(id).hidden = id !== name
 }
@@ -302,6 +304,17 @@ $('open-health').addEventListener('click', async () => {
   runHealthCheck()
 })
 $('close-health').addEventListener('click', renderNote)
+$('open-share').addEventListener('click', async () => {
+  if (!(await leaveEditor())) return
+  showPane('share')
+  runShare()
+})
+$('close-share').addEventListener('click', renderNote)
+$('share-file').addEventListener('click', async () => {
+  const result = await api.shareFile()
+  if (!result.ok) toast(result.message)
+  else if (result.value) toast('파일로 내보냈어요')
+})
 
 window.addEventListener('keydown', (event) => {
   if (!event.ctrlKey || event.altKey || event.shiftKey || $('main').hidden || $('dialog').open) return

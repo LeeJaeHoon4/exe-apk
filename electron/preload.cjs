@@ -13,9 +13,13 @@ contextBridge.exposeInMainWorld('api', {
   clearDraft: call('clear-draft'),
   copy: call('copy'),
   openBackups: call('open-backups'),
+  shareStart: call('share-start'),
+  shareStop: call('share-stop'),
+  shareFile: call('share-file'),
   healthCheck: call('health-check'),
   healthStop: call('health-stop'),
   setDirty: (value) => ipcRenderer.send('dirty', value),
   onLockRequest: listen('lock-request'),
+  onShareStatus: listen('share-status'),
   onPhoneConnected: listen('phone-connected'),
 })

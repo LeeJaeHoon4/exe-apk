@@ -1,6 +1,7 @@
+import { showQr } from './qr.mjs'
+
 const $ = (id) => document.getElementById(id)
 const MARKS = { wait: '…', ok: '✓', fail: '!' }
-let targets = []
 
 function setStatus(name, state, message) {
   const item = $(`check-${name}`)
@@ -15,13 +16,6 @@ function showPhone(phone) {
   setStatus('phone', 'ok', `연결됨 (${phone.ip}, ${time})`)
 }
 
-function showTarget() {
-  const target = targets[$('targets').selectedIndex]
-  if (!target) return
-  $('qr').src = target.qr
-  $('address').textContent = target.address
-}
-
 export async function runHealthCheck() {
   $('retry').disabled = true
   for (const name of ['app', 'storage', 'network']) setStatus(name, 'wait', '확인 중')
@@ -33,13 +27,8 @@ export async function runHealthCheck() {
   setStatus('storage', storage.ok ? 'ok' : 'fail', storage.message)
   setStatus('network', network.ok ? 'ok' : 'fail', network.message)
   showPhone(phone)
-  targets = network.targets
-  $('targets').replaceChildren(...targets.map((target) => new Option(`${target.name} (${target.address})`)))
-  $('picker').hidden = targets.length < 2
-  $('connect').hidden = targets.length === 0
-  showTarget()
+  showQr($('health-qr'), network.targets)
 }
 
 $('retry').addEventListener('click', runHealthCheck)
-$('targets').addEventListener('change', showTarget)
 window.api.onPhoneConnected(showPhone)
