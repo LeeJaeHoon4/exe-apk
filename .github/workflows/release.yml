@@ -1,0 +1,80 @@
+name: 빌드와 배포
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist
+      - name: exe 실행 확인
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem dist/WorkNotes-*.exe | Select-Object -First 1).FullName
+          Start-Process $exe
+          $ok = $false
+          foreach ($i in 1..60) {
+            Start-Sleep -Seconds 2
+            $res = Invoke-WebRequest http://127.0.0.1:47800/ -SkipHttpErrorCheck -TimeoutSec 5 -ErrorAction SilentlyContinue
+            if ($res.StatusCode -eq 404) { $ok = $true; break }
+          }
+          Get-Process WorkNotes* -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (-not $ok) { throw 'exe가 실행되지 않았거나 서버가 열리지 않았습니다' }
+          Write-Host 'exe 실행과 서버 열기 확인'
+      - uses: actions/upload-artifact@v5
+        with: { name: windows, path: dist/WorkNotes-*.exe, if-no-files-found: error }
+
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run: { working-directory: mobile }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npm test
+      - run: npm run sync
+      - run: ./gradlew assembleDebug --no-daemon
+        working-directory: mobile/android
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk "WorkNotes-$(node -p "require('./package.json').version").apk"
+      - uses: actions/upload-artifact@v5
+        with: { name: android, path: mobile/WorkNotes-*.apk, if-no-files-found: error }
+
+  release:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { path: files, merge-multiple: true }
+      - name: Releases에 올리기
+        run: |
+          tag="v$(jq -r .version package.json)"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --title "업무 메모 $tag" \
+              --notes "상태 점검용 첫 버전입니다. 메모 기능은 아직 없습니다. PC는 exe, 안드로이드 폰은 apk를 받으세요."
+          fi
+          gh release upload "$tag" files/* --clobber

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>업무 메모 - 상태 점검</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>상태 점검</h1>
+      <ul aria-live="polite">
+        <li id="app"><span class="mark"></span><div><strong>폰 앱 실행</strong><p></p></div></li>
+        <li id="pc"><span class="mark"></span><div><strong>PC 연결</strong><p></p></div></li>
+      </ul>
+      <div id="camera" hidden><video id="video" muted playsinline></video></div>
+      <button id="scan">QR 찍기</button>
+    </main>
+    <script src="app.js"></script>
+  </body>
+</html>

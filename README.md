@@ -6,12 +6,19 @@ PC에서 업무 메모를 정리하고, 같은 와이파이에서 폰으로 옮�
 - [설계서](docs/design.md)
 - [Figma 화면 설계서](https://www.figma.com/design/yepJO4IiIlEDmrs40PS4JW/exe-apk)
 
+## 다운로드
+
+[Releases](https://github.com/LeeJaeHoon4/exe-apk/releases)에서 PC용 `exe`와 안드로이드용 `apk`를 받습니다.
+`main`에 코드를 푸시하면 GitHub Actions가 새로 빌드해서 올립니다.
+
+지금 apk는 빌드할 때마다 서명이 달라집니다. 새 apk가 설치되지 않으면 기존 앱을 지우고 설치하세요.
+
 ## 점검 항목
 
 - PC 앱 실행
 - PC 저장
 - 연결 준비: 폰이 접속할 작은 서버를 열 수 있는지
-- 폰 연결: 폰으로 QR을 찍으면 표시됩니다
+- 폰 연결: 폰 앱이나 폰 카메라로 QR을 찍으면 표시됩니다
 
 서버는 앱이 켜져 있는 동안만 열리고, QR에 든 임의의 주소에만 응답합니다. 메모 데이터는 주고받지 않습니다.
 
@@ -22,6 +29,15 @@ npm install
 npm start        # 개발 실행
 npm test         # 테스트
 npm run dist     # dist 폴더에 exe 생성
+```
+
+폰 앱은 `mobile` 폴더에 있습니다. Node.js 24와 Android Studio가 필요합니다.
+
+```bash
+cd mobile
+npm install
+npm run sync
+npx cap open android
 ```
 
 ## 폰이 연결되지 않을 때
