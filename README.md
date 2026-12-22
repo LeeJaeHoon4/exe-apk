@@ -3,6 +3,9 @@
 PC에서 업무 메모를 정리하고, 같은 와이파이에서 폰으로 옮겨 보는 앱입니다. 외부 서버를 쓰지 않습니다.
 지금은 상태 점검 화면만 있습니다.
 
+- [설계서](docs/design.md)
+- [Figma 화면 설계서](https://www.figma.com/design/yepJO4IiIlEDmrs40PS4JW/exe-apk)
+
 ## 점검 항목
 
 - PC 앱 실행
