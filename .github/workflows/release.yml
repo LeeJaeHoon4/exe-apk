@@ -31,8 +31,10 @@ jobs:
           $ok = $false
           foreach ($i in 1..60) {
             Start-Sleep -Seconds 2
-            $res = Invoke-WebRequest http://127.0.0.1:47800/ -SkipHttpErrorCheck -TimeoutSec 5 -ErrorAction SilentlyContinue
-            if ($res.StatusCode -eq 404) { $ok = $true; break }
+            try {
+              $res = Invoke-WebRequest http://127.0.0.1:47800/ -SkipHttpErrorCheck -TimeoutSec 5
+              if ($res.StatusCode -eq 404) { $ok = $true; break }
+            } catch { Write-Host "대기 중 ($i)" }
           }
           Get-Process WorkNotes* -ErrorAction SilentlyContinue | Stop-Process -Force
           if (-not $ok) { throw 'exe가 실행되지 않았거나 서버가 열리지 않았습니다' }
