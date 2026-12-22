@@ -57,7 +57,10 @@ async function startServer({ onPhone, port = PORT }) {
     if (error.code !== 'EADDRINUSE') throw error
     actualPort = await listen(server, 0)
   }
-  return { port: actualPort, token, close: () => server.close() }
+  return { port: actualPort, token, close() {
+    server.close()
+    server.closeAllConnections()
+  } }
 }
 
 module.exports = { listAddresses, startServer }

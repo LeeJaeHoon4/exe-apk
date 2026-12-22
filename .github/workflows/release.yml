@@ -23,22 +23,20 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run dist
-      - name: exe 실행 확인
+      - name: 전체 흐름 확인
+        run: node test/e2e.mjs dist/win-unpacked/WorkNotes.exe
+      - name: 배포용 exe 실행 확인
         shell: pwsh
         run: |
-          $exe = (Get-ChildItem dist/WorkNotes-*.exe | Select-Object -First 1).FullName
-          Start-Process $exe
+          Start-Process (Get-ChildItem dist/WorkNotes-*.exe | Select-Object -First 1).FullName
           $ok = $false
           foreach ($i in 1..60) {
             Start-Sleep -Seconds 2
-            try {
-              $res = Invoke-WebRequest http://127.0.0.1:47800/ -SkipHttpErrorCheck -TimeoutSec 5
-              if ($res.StatusCode -eq 404) { $ok = $true; break }
-            } catch { Write-Host "대기 중 ($i)" }
+            if (Get-Process WorkNotes -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0) { $ok = $true; break }
           }
           Get-Process WorkNotes* -ErrorAction SilentlyContinue | Stop-Process -Force
-          if (-not $ok) { throw 'exe가 실행되지 않았거나 서버가 열리지 않았습니다' }
-          Write-Host 'exe 실행과 서버 열기 확인'
+          if (-not $ok) { throw 'exe 창이 열리지 않았습니다' }
+          Write-Host "exe 창 열림 확인 ($i)"
       - uses: actions/upload-artifact@v5
         with: { name: windows, path: dist/WorkNotes-*.exe, if-no-files-found: error }
 
@@ -76,7 +74,6 @@ jobs:
         run: |
           tag="v$(jq -r .version package.json)"
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --target "$GITHUB_SHA" --title "업무 메모 $tag" \
-              --notes "상태 점검용 첫 버전입니다. 메모 기능은 아직 없습니다. PC는 exe, 안드로이드 폰은 apk를 받으세요."
+            gh release create "$tag" --target "$GITHUB_SHA" --title "업무 메모 $tag" --notes-file RELEASE_NOTES.md
           fi
           gh release upload "$tag" files/* --clobber

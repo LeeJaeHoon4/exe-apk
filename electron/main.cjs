@@ -1,75 +1,95 @@
-const { app, BrowserWindow, ipcMain } = require('electron')
-const { randomUUID } = require('node:crypto')
-const fs = require('node:fs/promises')
+const { app, BrowserWindow, clipboard, dialog, ipcMain, powerMonitor, shell } = require('electron')
 const path = require('node:path')
-const QRCode = require('qrcode')
-const { listAddresses, startServer } = require('./server.cjs')
+const { Health } = require('./health.cjs')
+const { Vault, VaultError } = require('./vault.cjs')
 
 let win
-let lastPhone = null
-let serverPromise
+let dirty = false
 
-function getServer() {
-  serverPromise ??= startServer({
-    onPhone(ip) {
-      lastPhone = { ip, time: Date.now() }
-      if (win && !win.isDestroyed()) win.webContents.send('phone-connected', lastPhone)
-    },
-  }).catch((error) => {
-    serverPromise = undefined
-    throw error
-  })
-  return serverPromise
+function send(channel, ...args) {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, ...args)
 }
 
-async function checkStorage() {
-  const file = path.join(app.getPath('userData'), `health-${randomUUID()}.tmp`)
-  try {
-    await fs.mkdir(path.dirname(file), { recursive: true })
-    await fs.writeFile(file, 'ok')
-    const ok = (await fs.readFile(file, 'utf8')) === 'ok'
-    return { ok, message: ok ? '정상' : '저장한 내용이 달라요' }
-  } catch (error) {
-    return { ok: false, message: `저장할 수 없어요 (${error.code ?? error.message})` }
-  } finally {
-    await fs.rm(file, { force: true }).catch(() => {})
-  }
-}
-
-async function checkNetwork() {
-  try {
-    const server = await getServer()
-    const targets = await Promise.all(
-      listAddresses().map(async ({ name, address }) => {
-        const url = `http://${address}:${server.port}/${server.token}`
-        return { name, address, url, qr: await QRCode.toDataURL(url, { width: 440, margin: 2 }) }
-      }),
-    )
-    return targets.length
-      ? { ok: true, message: `준비됨 (포트 ${server.port})`, targets }
-      : { ok: false, message: '와이파이나 랜선 연결을 찾을 수 없어요', targets }
-  } catch (error) {
-    return { ok: false, message: `서버를 열 수 없어요 (${error.code ?? error.message})`, targets: [] }
-  }
-}
-
-ipcMain.handle('health-check', async () => {
-  const [storage, network] = await Promise.all([checkStorage(), checkNetwork()])
-  return { version: app.getVersion(), storage, network, phone: lastPhone }
-})
-
-app.whenReady().then(() => {
+function createWindow() {
   win = new BrowserWindow({
-    width: 860,
-    height: 600,
-    minWidth: 720,
-    minHeight: 540,
+    width: 1000,
+    height: 680,
+    minWidth: 760,
+    minHeight: 560,
+    title: '업무 메모',
     autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs') },
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), backgroundThrottling: false },
   })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (event) => event.preventDefault())
+  win.on('close', (event) => {
+    if (!dirty) return
+    const choice = dialog.showMessageBoxSync(win, {
+      type: 'warning',
+      message: '저장하지 않은 내용이 있어요',
+      buttons: ['계속 쓰기', '버리고 닫기'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    })
+    if (choice === 0) event.preventDefault()
+  })
   win.loadFile(path.join(__dirname, '../renderer/index.html'))
-})
+}
 
-app.on('window-all-closed', () => app.quit())
+// 화면으로 오류 코드와 문구만 보낸다.
+function handle(channel, action) {
+  ipcMain.handle(channel, async (_event, ...args) => {
+    try {
+      return { ok: true, value: await action(...args) }
+    } catch (error) {
+      if (error instanceof VaultError) return { ok: false, code: error.code, message: error.message }
+      console.error(channel, error.code ?? error.name)
+      return { ok: false, code: 'FAILED', message: `처리하지 못했어요 (${error.code ?? error.name})` }
+    }
+  })
+}
+
+function start() {
+  const dir = app.getPath('userData')
+  const vault = new Vault(path.join(dir, 'vault'))
+  const health = new Health({ dir, version: app.getVersion(), onPhone: (phone) => send('phone-connected', phone) })
+
+  handle('status', () => vault.status())
+  handle('create', (password) => vault.create(password))
+  handle('unlock', (password) => vault.unlock(password))
+  handle('lock', async (draft) => {
+    if (draft) await vault.saveDraft(draft)
+    await vault.queue
+    vault.lock()
+    await health.stop()
+  })
+  handle('save-note', (note) => vault.saveNote(note))
+  handle('delete-note', (id) => vault.deleteNote(id))
+  handle('clear-draft', () => vault.saveDraft(null))
+  handle('copy', (text) => clipboard.writeText(String(text)))
+  handle('open-backups', async () => {
+    const error = await shell.openPath(vault.backupDir)
+    if (error) throw new Error(error)
+  })
+  handle('health-check', () => health.check())
+  handle('health-stop', () => health.stop())
+  ipcMain.on('dirty', (_event, value) => { dirty = value === true })
+
+  powerMonitor.on('lock-screen', () => send('lock-request'))
+  powerMonitor.on('suspend', () => send('lock-request'))
+  createWindow()
+}
+
+// 두 번 실행해서 같은 메모 파일을 동시에 고치는 일을 막는다.
+if (app.requestSingleInstanceLock()) {
+  app.on('second-instance', () => {
+    if (!win || win.isDestroyed()) return
+    if (win.isMinimized()) win.restore()
+    win.focus()
+  })
+  app.on('window-all-closed', () => app.quit())
+  app.whenReady().then(start)
+} else {
+  app.quit()
+}

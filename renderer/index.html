@@ -3,28 +3,106 @@
   <head>
     <meta charset="UTF-8" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:" />
-    <title>업무 메모 - 상태 점검</title>
+    <title>업무 메모</title>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <main>
-      <section>
-        <h1>상태 점검</h1>
-        <ul aria-live="polite">
-          <li id="app"><span class="mark"></span><div><strong>PC 앱 실행</strong><p></p></div></li>
-          <li id="storage"><span class="mark"></span><div><strong>PC 저장</strong><p></p></div></li>
-          <li id="network"><span class="mark"></span><div><strong>연결 준비</strong><p></p></div></li>
-          <li id="phone"><span class="mark"></span><div><strong>폰 연결</strong><p></p></div></li>
-        </ul>
-        <button id="retry">다시 점검</button>
-      </section>
-      <section id="connect" hidden>
-        <h2>폰 카메라로 찍으세요</h2>
-        <img id="qr" alt="폰 접속용 QR 코드" />
-        <p id="address"></p>
-        <label id="picker" hidden>안 열리면 다른 네트워크 선택<select id="targets"></select></label>
-      </section>
-    </main>
-    <script src="renderer.js"></script>
+    <section id="setup" class="center" hidden>
+      <form class="card" id="setup-form">
+        <h1>마스터 비밀번호 만들기</h1>
+        <p class="muted">메모를 암호화할 때 쓰는 비밀번호예요. 나중에 폰에서도 같은 비밀번호를 써요.</p>
+        <label>비밀번호 (8자 이상)<input type="password" name="password" autocomplete="off" required /></label>
+        <label>비밀번호 확인<input type="password" name="confirm" autocomplete="off" required /></label>
+        <p class="error" role="alert"></p>
+        <p class="warn">잊으면 메모를 복구할 수 없어요.</p>
+        <button class="primary">시작하기</button>
+      </form>
+    </section>
+
+    <section id="unlock" class="center" hidden>
+      <form class="card" id="unlock-form">
+        <h1>잠겨 있어요</h1>
+        <label>마스터 비밀번호<input type="password" name="password" autocomplete="off" required /></label>
+        <p class="error" role="alert"></p>
+        <button class="primary">열기</button>
+      </form>
+    </section>
+
+    <section id="broken" class="center" hidden>
+      <div class="card">
+        <h1>메모 파일을 열 수 없어요</h1>
+        <p id="broken-message"></p>
+        <p class="muted">앱을 닫고, 백업 폴더의 가장 최근 파일을 위 폴더(vault)에 복사한 뒤 이름을 notes.wnotes로 바꾸세요.</p>
+        <button class="primary" id="open-backups">백업 폴더 열기</button>
+      </div>
+    </section>
+
+    <section id="main" hidden>
+      <aside>
+        <input type="search" id="search" placeholder="검색 (Ctrl+F)" aria-label="메모 검색" />
+        <nav id="list" aria-label="메모 목록"></nav>
+        <button class="primary" id="new">새 메모</button>
+        <div class="row">
+          <button id="open-health">상태 점검</button>
+          <button id="lock">잠그기</button>
+        </div>
+      </aside>
+
+      <main>
+        <p id="empty" class="muted" hidden></p>
+
+        <article id="viewer" hidden>
+          <header>
+            <h1 id="view-title"></h1>
+            <button id="copy">복사</button>
+            <button id="edit">수정</button>
+            <button id="delete">삭제</button>
+          </header>
+          <p class="muted" id="view-meta"></p>
+          <div id="view-body"></div>
+        </article>
+
+        <form id="editor" hidden>
+          <h1 id="editor-heading"></h1>
+          <label>제목<input name="title" maxlength="200" autocomplete="off" /></label>
+          <label>카테고리<input name="category" maxlength="50" list="categories" placeholder="비워 두면 기타" autocomplete="off" /></label>
+          <datalist id="categories"></datalist>
+          <label class="grow">본문<textarea name="body" maxlength="1000000" spellcheck="false"></textarea></label>
+          <p class="error" role="alert"></p>
+          <div class="actions">
+            <button type="button" id="cancel">취소</button>
+            <button class="primary">저장</button>
+          </div>
+        </form>
+
+        <section id="health" hidden>
+          <div>
+            <h1>상태 점검</h1>
+            <ul aria-live="polite">
+              <li id="check-app"><span class="mark"></span><div><strong>PC 앱 실행</strong><p></p></div></li>
+              <li id="check-storage"><span class="mark"></span><div><strong>PC 저장</strong><p></p></div></li>
+              <li id="check-network"><span class="mark"></span><div><strong>연결 준비</strong><p></p></div></li>
+              <li id="check-phone"><span class="mark"></span><div><strong>폰 연결</strong><p></p></div></li>
+            </ul>
+            <div class="row"><button id="close-health">닫기</button><button class="primary" id="retry">다시 점검</button></div>
+          </div>
+          <div id="connect" hidden>
+            <h2>폰으로 찍으세요</h2>
+            <img id="qr" alt="폰 접속용 QR 코드" />
+            <p class="muted" id="address"></p>
+            <label id="picker" hidden>안 열리면 다른 네트워크 선택<select id="targets"></select></label>
+          </div>
+        </section>
+      </main>
+    </section>
+
+    <dialog id="dialog">
+      <form method="dialog">
+        <p id="dialog-message"></p>
+        <div class="actions"><button value="no" id="dialog-no"></button><button value="yes" class="danger" id="dialog-yes"></button></div>
+      </form>
+    </dialog>
+    <p id="toast" role="status"></p>
+    <script type="module" src="app.mjs"></script>
   </body>
 </html>
