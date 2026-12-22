@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:" />
+    <title>업무 메모 - 상태 점검</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <section>
+        <h1>상태 점검</h1>
+        <ul aria-live="polite">
+          <li id="app"><span class="mark"></span><div><strong>PC 앱 실행</strong><p></p></div></li>
+          <li id="storage"><span class="mark"></span><div><strong>PC 저장</strong><p></p></div></li>
+          <li id="network"><span class="mark"></span><div><strong>연결 준비</strong><p></p></div></li>
+          <li id="phone"><span class="mark"></span><div><strong>폰 연결</strong><p></p></div></li>
+        </ul>
+        <button id="retry">다시 점검</button>
+      </section>
+      <section id="connect" hidden>
+        <h2>폰 카메라로 찍으세요</h2>
+        <img id="qr" alt="폰 접속용 QR 코드" />
+        <p id="address"></p>
+        <label id="picker" hidden>안 열리면 다른 네트워크 선택<select id="targets"></select></label>
+      </section>
+    </main>
+    <script src="renderer.js"></script>
+  </body>
+</html>
